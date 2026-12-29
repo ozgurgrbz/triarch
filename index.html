@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triarch: chess with a second way to win</title>
+<style>
+:root{color-scheme:light;--bg:#f3f1ea;--ink:#1d2430;--a:#e8dfc8;--b:#a89572;--gold:#c48a0c;--sel:#2f7d6d}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#151a22;--ink:#eee9dc;--a:#cfc6ae;--b:#7c6c52;--gold:#ffc54a;--sel:#63c3ae}}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main{max-width:32rem;margin:0 auto;padding:1rem}
+h1{font:600 2.2rem Georgia,serif;margin:.2rem 0}
+#board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);aspect-ratio:1}
+.sq{position:relative;border:0;padding:0;min-width:0;min-height:0;background:var(--a);font-size:clamp(1.6rem,8.5vw,2.8rem);line-height:1;cursor:pointer}
+.sq.d{background:var(--b)}
+.sq.t{box-shadow:inset 0 0 0 4px var(--gold)}
+.sq.sel{background:var(--sel)}
+.sq.go::after{content:"";position:absolute;left:38%;top:38%;width:24%;height:24%;border-radius:50%;background:var(--sel)}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}.k{color:#111}
+.ctl{padding:.5rem .8rem;margin:.6rem .4rem 0 0;border:1px solid var(--ink);border-radius:.4rem;background:var(--bg);color:var(--ink);font:inherit}
+#status{font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Triarch</h1>
+<p>Triarch Chess is chess with a second way to win: take the center and hold it.</p>
+<p id="status" role="status">Loading…</p>
+<p id="score"></p>
+<div id="board"></div>
+<button class="ctl" id="undo">Undo</button><button class="ctl" id="reset">New game</button>
+<label>Promote to <select class="ctl" id="promo"><option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option></select></label>
+<h2>How to play Triarch Chess</h2>
+<ul>
+<li>All normal chess rules apply, including check, castling, en passant and promotion.</li>
+<li><b>Second way to win:</b> start your turn with your pieces on at least three of the four gold squares (d4, e4, d5, e5).</li>
+<li>Any piece counts, including pawns and the king. Your opponent gets one move to break your hold.</li>
+<li>Checkmate still wins at once. There is no turn limit; the usual chess draws apply.</li>
+</ul>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+const CENTER = ["d4","e4","d5","e5"], NAMES = {w:"White",b:"Black"};
+const ICON = {p:"♟\uFE0E",n:"♞",b:"♝",r:"♜",q:"♛",k:"♚"};
+const $ = id => document.getElementById(id);
+let game, sel = null;
+
+const held = c => CENTER.filter(s => { const p = game.get(s); return p && p.color === c; }).length;
+
+function result(){
+  const t = game.turn(), other = t === "w" ? "b" : "w";
+  if (game.in_checkmate()) return NAMES[other]+" wins by checkmate.";
+  if (held(t) >= 3) return NAMES[t]+" wins by holding the center.";
+  if (game.in_stalemate()) return "Draw by stalemate.";
+  if (game.in_threefold_repetition()) return "Draw by repetition.";
+  if (game.insufficient_material()) return "Draw: not enough pieces.";
+  if (game.in_draw()) return "Draw by the fifty-move rule.";
+  return "";
+}
+
+function click(s){
+  if (result()) return;
+  if (sel && game.moves({square:sel, verbose:true}).some(m => m.to === s)){
+    game.move({from:sel, to:s, promotion:$("promo").value});
+    sel = null;
+  } else {
+    const p = game.get(s);
+    sel = p && p.color === game.turn() ? s : null;
+  }
+  draw();
+}
+
+function draw(){
+  const board = $("board"), go = sel ? game.moves({square:sel, verbose:true}).map(m => m.to) : [];
+  board.innerHTML = "";
+  for (let r = 8; r >= 1; r--) for (let f = 0; f < 8; f++){
+    const s = "abcdefgh"[f]+r, p = game.get(s), b = document.createElement("button");
+    b.className = "sq" + ((r+f)%2 ? " d" : "") + (CENTER.includes(s) ? " t" : "") + (sel === s ? " sel" : "") + (go.includes(s) ? " go" : "");
+    b.setAttribute("aria-label", s + (p ? " " + NAMES[p.color] + " " + p.type : ""));
+    if (p) b.innerHTML = `<span class="${p.color === "w" ? "w" : "k"}">${ICON[p.type]}</span>`;
+    b.onclick = () => click(s);
+    board.appendChild(b);
+  }
+  $("status").textContent = result() || NAMES[game.turn()]+" to move" + (game.in_check() ? " (check)" : "");
+  $("score").textContent = `Center squares held: White ${held("w")}, Black ${held("b")}`;
+}
+
+if (window.Chess){
+  game = new Chess();
+  $("undo").onclick = () => { game.undo(); sel = null; draw(); };
+  $("reset").onclick = () => { game.reset(); sel = null; draw(); };
+  draw();
+} else $("status").textContent = "The chess library didn’t load. Check your connection and refresh.";
+</script>
+</body>
+</html>
